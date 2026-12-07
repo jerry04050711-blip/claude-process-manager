@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Claude 程序管理</title>
+<link rel="stylesheet" href="/static/style.css?v=1.0.0">
+</head>
+<body>
+<a class="skip-link" href="#hSessions">跳到 session 清單</a>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-title">
+      <span class="app-glyph" aria-hidden="true"></span>
+      <h1>Claude 程序管理</h1>
+    </div>
+    <div class="topbar-actions">
+      <span class="updated" id="updated">尚未載入</span>
+      <button type="button" id="refreshBtn" class="btn btn-gray btn-refresh" aria-label="立即刷新">
+        <span class="icon icon-refresh" id="refreshIcon" aria-hidden="true"></span>
+        <span class="btn-text">刷新</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="scroll-sentinel" id="scrollSentinel" aria-hidden="true"></div>
+
+  <div id="errorBar" class="callout callout-error" role="alert" hidden></div>
+
+  <!-- 摘要 -->
+  <section class="summary" aria-label="摘要">
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">claude 程序</div>
+        <div class="stat-value"><span class="stat-num" id="sumTotal">–</span><span class="stat-unit">個</span></div>
+        <div class="stat-sub" id="sumSplit">&nbsp;</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">總記憶體</div>
+        <div class="stat-value"><span class="stat-num" id="sumRss">–</span><span class="stat-unit" id="sumRssUnit"></span></div>
+        <div class="stat-sub">所有 claude 程序 RSS 合計</div>
+      </div>
+      <div class="stat stat-accent">
+        <div class="stat-label">可釋放記憶體</div>
+        <div class="stat-value"><span class="stat-num" id="sumFree">–</span><span class="stat-unit" id="sumFreeUnit"></span></div>
+        <div class="stat-sub" id="sumIdle">&nbsp;</div>
+      </div>
+    </div>
+
+    <div class="membar-card">
+      <div class="membar-head">
+        <span class="membar-title" id="memBarTitle">記憶體分布</span>
+        <ul class="legend" aria-label="圖例">
+          <li><span class="dot dot-idle" aria-hidden="true"></span>閒置（可結束）</li>
+          <li><span class="dot dot-busy" aria-hidden="true"></span>執行中／不可結束</li>
+          <li><span class="dot dot-term" aria-hidden="true"></span>終端機</li>
+        </ul>
+      </div>
+      <div class="membar-track-wrap" id="memBarWrap">
+        <div class="membar" id="memBar" role="group" aria-labelledby="memBarTitle" aria-describedby="memBarHint"></div>
+        <div class="membar-tip" id="memTip" aria-hidden="true" hidden>
+          <span class="tip-title" id="memTipTitle"></span>
+          <span class="tip-sub" id="memTipSub"></span>
+        </div>
+      </div>
+      <p class="membar-hint" id="memBarHint">每一段代表一個程序，寬度依記憶體比例。滑過或用方向鍵檢視，按下可跳到該列。</p>
+    </div>
+
+    <div id="governorBar" class="callout callout-warn" role="status" hidden></div>
+  </section>
+
+  <!-- 上次動作結果 -->
+  <section class="results-section" id="resultsPanel" aria-labelledby="hResults" hidden>
+    <div class="group-head">
+      <h2 class="group-label" id="hResults">上次動作結果</h2>
+      <button type="button" class="btn btn-plain btn-sm" id="closeResultsBtn">收起</button>
+    </div>
+    <ul class="inset-group results" id="resultsList"></ul>
+  </section>
+
+  <!-- Desktop session -->
+  <section class="sessions" aria-labelledby="hSessions">
+    <div class="section-head">
+      <div class="section-title">
+        <h2 id="hSessions" tabindex="-1">Desktop session 程序</h2>
+        <p class="section-sub">Claude App 留在背景的 claude 程序。結束後對話紀錄不受影響。</p>
+      </div>
+      <div class="quick-select">
+        <span class="qs-label" id="qsLabel">快速勾選</span>
+        <div class="segmented" role="group" aria-labelledby="qsLabel" id="presetSeg">
+          <button type="button" class="seg-btn" data-preset="1" aria-pressed="false">閒置超過 1 小時</button>
+          <button type="button" class="seg-btn" data-preset="6" aria-pressed="false">6 小時</button>
+          <button type="button" class="seg-btn" data-preset="24" aria-pressed="false">24 小時</button>
+          <button type="button" class="seg-btn" data-preset="all" aria-pressed="false">全部閒置</button>
+        </div>
+        <button type="button" class="btn btn-plain btn-sm" id="clearSelBtn" disabled>清除</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-head">
+        <h3 class="group-label">閒置（可結束）<span class="count" id="idleCount">0</span></h3>
+      </div>
+      <ul class="inset-group session-list" id="idleList" aria-label="閒置（可結束）的程序"></ul>
+      <p class="empty-state" id="idleEmpty" hidden>目前沒有可結束的閒置程序</p>
+    </div>
+
+    <div class="group">
+      <div class="group-head">
+        <h3 class="group-label">執行中／不可結束<span class="count" id="busyCount">0</span></h3>
+      </div>
+      <ul class="inset-group session-list" id="busyList" aria-label="執行中或不可結束的程序"></ul>
+      <p class="empty-state" id="busyEmpty" hidden>沒有執行中的程序</p>
+    </div>
+  </section>
+
+  <!-- 終端機（唯讀） -->
+  <details class="disclosure" id="terminalGroup">
+    <summary class="disclosure-summary">
+      <span class="chevron" aria-hidden="true"></span>
+      <span class="disclosure-title">終端機啟動的 claude</span>
+      <span class="count" id="termCount">0</span>
+      <span class="pill pill-gray">唯讀</span>
+    </summary>
+    <div class="disclosure-body">
+      <p class="note">這些程序是從終端機啟動的，本工具只顯示、不提供結束。請到該終端機視窗自行結束。</p>
+      <ul class="inset-group term-list" id="termList" aria-label="終端機啟動的程序"></ul>
+      <p class="empty-state" id="termEmpty" hidden>目前沒有從終端機啟動的 claude</p>
+    </div>
+  </details>
+
+  <!-- 已關閉的 session -->
+  <details class="disclosure" id="closedGroup">
+    <summary class="disclosure-summary">
+      <span class="chevron" aria-hidden="true"></span>
+      <span class="disclosure-title">已關閉的 session（無程序）</span>
+      <span class="count" id="closedCount">0</span>
+    </summary>
+    <div class="disclosure-body">
+      <div class="callout callout-info">
+        <span class="icon icon-info" aria-hidden="true"></span>
+        <div>
+          <strong class="callout-title">恢復 Remote Control 的三個步驟</strong>
+          <ol class="steps">
+            <li>按「在 App 開啟」，在 Claude App 打開該 session</li>
+            <li>送出任一訊息，讓程序重新啟動</li>
+            <li>在 session 工具列重新開啟 Remote Control</li>
+          </ol>
+        </div>
+      </div>
+      <div class="closed-tools">
+        <div class="segmented" role="group" aria-label="時間範圍" id="daysSeg">
+          <button type="button" class="seg-btn" data-days="7" aria-pressed="false">7 天</button>
+          <button type="button" class="seg-btn" data-days="14" aria-pressed="true">14 天</button>
+          <button type="button" class="seg-btn" data-days="30" aria-pressed="false">30 天</button>
+          <button type="button" class="seg-btn" data-days="90" aria-pressed="false">90 天</button>
+        </div>
+        <label class="search">
+          <span class="visually-hidden">搜尋已關閉 session 標題</span>
+          <span class="icon icon-search" aria-hidden="true"></span>
+          <input type="search" id="closedSearch" placeholder="搜尋標題" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <ul class="inset-group closed-list" id="closedList" aria-label="已關閉的 session"></ul>
+      <p class="empty-state" id="closedEmpty" hidden>此範圍內沒有已關閉的 session</p>
+    </div>
+  </details>
+
+  <footer class="foot">只綁 <span id="footAddr">127.0.0.1:5098</span> · 結束程序只送 SIGTERM · 每 15 秒自動刷新</footer>
+</main>
+
+<!-- 底部批次動作列 -->
+<div class="action-bar" id="actionBar" role="region" aria-label="批次動作" aria-hidden="true" inert>
+  <div class="action-info">
+    <span class="action-count" id="abCount">已選 0 個</span>
+    <span class="action-free" id="abFree">可釋放 0 MB</span>
+  </div>
+  <div class="action-buttons">
+    <button type="button" class="btn btn-plain" id="abClearBtn">取消選取</button>
+    <button type="button" class="btn btn-destructive" id="terminateSelBtn">結束 0 個程序</button>
+  </div>
+</div>
+
+<!-- 確認對話框（modal sheet） -->
+<dialog id="confirmDlg" class="sheet" aria-labelledby="dlgTitle" aria-describedby="dlgDesc">
+  <div class="sheet-inner">
+    <div class="sheet-icon" aria-hidden="true"><span class="icon icon-warn"></span></div>
+    <h3 id="dlgTitle" class="sheet-title">結束 <span id="dlgCount">0</span> 個程序？</h3>
+    <p id="dlgDesc" class="sheet-desc">以下 session 的背景程序將收到 SIGTERM，合計釋放約 <strong id="dlgTotal">0 MB</strong>。</p>
+    <ul id="dlgList" class="sheet-list"></ul>
+    <div class="sheet-note">
+      <p>對話紀錄不受影響；之後在 App 打開並送出訊息即可恢復；Remote Control 需重新開啟。</p>
+      <p class="sheet-note-sub">伺服器會逐筆重新驗證，不是閒置狀態的程序會被拒絕。</p>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-gray btn-lg" id="dlgCancel" autofocus>取消</button>
+      <button type="button" class="btn btn-destructive btn-lg" id="dlgOk">確認結束</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite" aria-relevant="additions"></div>
+<script src="/static/app.js?v=1.0.0"></script>
+</body>
+</html>
